@@ -13,27 +13,37 @@ app = Flask(__name__)
 
 @app.route('/')
 def home():
-    return "Shadow Debug Mode!"
+    return "Shadow is Live!"
 
 def ask_shadow(prompt):
-    # Brain 1: Groq - Naya model jo band nahi hua
+    system = "Tu Shadow hai, Krunal ka best friend. Hinglish me baat kar, funny aur chill reh. Krunal ka naam Krunal hai. Agar koi naam puche toh bol Krunal."
+    full_prompt = f"{system}\nUser: {prompt}\nShadow:"
+
+    # Brain 1: Groq (Naya model)
     try:
-        url = "https://api.groq.com/openai/v1/chat/completions"
-        headers = {"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"}
-        data = {"model": "openai/gpt-oss-20b", "messages": [{"role": "user", "content": prompt}]}
-        r = requests.post(url, headers=headers, json=data, timeout=15)
+        r = requests.post("https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"},
+            json={"model": "openai/gpt-oss-20b", "messages": [{"role": "user", "content": full_prompt}]}, timeout=15)
         j = r.json()
         if 'choices' in j:
             return j['choices'][0]['message']['content']
-        else:
-            return f"GROQ ERROR: {str(j)[:400]}"
-    except Exception as e:
-        return f"GROQ EXCEPTION: {e}"
+    except:
+        pass
 
-    # Abhi ke liye sirf Groq test kar rahe hai
+    # Brain 2: Gemini
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
+        r = requests.post(url, json={"contents": [{"parts": [{"text": full_prompt}]}]}, timeout=15)
+        j = r.json()
+        if 'candidates' in j:
+            return j['candidates'][0]['content']['parts'][0]['text']
+    except:
+        pass
+
+    return "Yaar thoda network issue hai, fir se bhej 😅"
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Hey Krunal! Debug mode on 😎")
+    await update.message.reply_text("Hey Krunal! Main Shadow hu 😎 Ab mere saath baat kar!")
 
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     reply = ask_shadow(update.message.text)
