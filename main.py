@@ -1,6 +1,5 @@
-import os
-import requests
-import threading
+import os, requests, threading, re, time, json
+from datetime import datetime, timedelta
 from flask import Flask
 from telegram import Update
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
@@ -10,20 +9,48 @@ GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 GROQ_KEY = os.getenv("GROQ_API_KEY")
 
 app = Flask(__name__)
-
 @app.route('/')
 def home():
-    return "Shadow is Live!"
+    return "Shadow V2 Live!"
 
-def ask_shadow(prompt):
-    system = "Tu Shadow hai, Krunal ka best friend. Hinglish me baat kar, funny aur chill reh. Krunal ka naam Krunal hai. Agar koi naam puche toh bol Krunal."
+# --- MEMORY ---
+# User ki baatein is file me save hongi
+MEMORY_FILE = "memory.json"
+memory = {}
+try:
+    with open(MEMORY_FILE, "r") as f:
+        memory = json.load(f)
+except:
+    memory = {}
+
+def save_memory():
+    try:
+        with open(MEMORY_FILE, "w") as f:
+            json.dump(memory, f)
+    except:
+        pass
+
+def get_user_memory(user_id):
+    return memory.get(str(user_id), "")
+
+def add_memory(user_id, text):
+    uid = str(user_id)
+    old = memory.get(uid, "")
+    # Sirf important baatein yaad rakho
+    if any(w in text.lower() for w in ["mera naam", "my name", "mujhe", "i like", "i love", "meri", "i am", "main"]):
+        memory[uid] = (old + "\n" + text)[-2000:]
+        save_memory()
+
+def ask_shadow(prompt, user_id):
+    user_mem = get_user_memory(user_id)
+    system = f"Tu Shadow hai, Krunal ka best friend. Hinglish me, funny aur chill baat kar. Krunal ke baare me yaad rakhi hui baatein: {user_mem}. Agar naam puche toh Krunal bol."
     full_prompt = f"{system}\nUser: {prompt}\nShadow:"
 
-    # Brain 1: Groq (Naya model)
+    # Brain 1: Groq
     try:
         r = requests.post("https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"},
-            json={"model": "openai/gpt-oss-20b", "messages": [{"role": "user", "content": full_prompt}]}, timeout=15)
+            json={"model": "openai/gpt-oss-20b", "messages": [{"role": "user", "content": full_prompt}]}, timeout=20)
         j = r.json()
         if 'choices' in j:
             return j['choices'][0]['message']['content']
@@ -33,7 +60,7 @@ def ask_shadow(prompt):
     # Brain 2: Gemini
     try:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
-        r = requests.post(url, json={"contents": [{"parts": [{"text": full_prompt}]}]}, timeout=15)
+        r = requests.post(url, json={"contents": [{"parts": [{"text": full_prompt}]}]}, timeout=20)
         j = r.json()
         if 'candidates' in j:
             return j['candidates'][0]['content']['parts'][0]['text']
@@ -43,10 +70,56 @@ def ask_shadow(prompt):
     return "Yaar thoda network issue hai, fir se bhej 😅"
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Hey Krunal! Main Shadow hu 😎 Ab mere saath baat kar!")
+    await update.message.reply_text("Hey Krunal! Main Shadow V2 hu 😎\n\nAb main 3 kaam kar sakta hu:\n1. 🧠 Teri baatein yaad rakhunga\n2. 🎨 Image bana dunga - bas bol 'image banao ...'\n3. ⏰ Reminder laga dunga - bol 'remind me in 10 minutes ...'\n\nTry kar!")
 
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    reply = ask_shadow(update.message.text)
+    text = update.message.text
+    user_id = update.effective_user.id
+    lower = text.lower()
+
+    # --- 3. REMINDER ---
+    # Jaise: "remind me in 10 minutes to drink water" ya "remind me in 1 hour to call mom"
+    m = re.search(r'remind me in (\d+)\s*(minute|minutes|min|hour|hours|second|seconds)', lower)
+    if m or "reminder" in lower or "yaad dila" in lower:
+        if m:
+            num = int(m.group(1))
+            unit = m.group(2)
+            seconds = num * 60 if "min" in unit else num * 3600 if "hour" in unit else num
+            # Reminder ka text nikalo
+            task = re.sub(r'remind me in .*?to ', '', text, flags=re.I)
+            if task == text:
+                task = "Tera kaam!"
+            await update.message.reply_text(f"Done bro! ⏰ {num} {unit} baad main yaad dila dunga: {task}")
+
+            async def do_remind():
+                await asyncio.sleep(seconds)
+                await context.bot.send_message(chat_id=update.effective_chat.id, text=f"⏰ REMINDER Krunal! {task}")
+            import asyncio
+            asyncio.create_task(do_remind())
+            return
+        else:
+            await update.message.reply_text("Aise bol: `remind me in 10 minutes to drink water`")
+            return
+
+    # --- 2. IMAGE ---
+    if any(w in lower for w in ["image banao", "photo banao", "image bana", "draw", "generate image", "picture banao"]):
+        prompt = text
+        for w in ["image banao", "photo banao", "image bana", "picture banao", "draw", "generate image"]:
+            prompt = prompt.replace(w, "").strip()
+        if not prompt:
+            prompt = "cool anime boy"
+        await update.message.reply_text(f"🎨 Bana raha hu... `{prompt}`")
+        try:
+            # Free image API
+            url = f"https://image.pollinations.ai/prompt/{requests.utils.quote(prompt)}?width=1024&height=1024&seed=42&nologo=true"
+            await update.message.reply_photo(photo=url, caption=f"Ho gaya Krunal! 😎\nPrompt: {prompt}")
+        except Exception as e:
+            await update.message.reply_text(f"Image me issue aa gaya: {e}")
+        return
+
+    # --- 1. MEMORY + CHAT ---
+    add_memory(user_id, text)
+    reply = ask_shadow(text, user_id)
     await update.message.reply_text(reply)
 
 def run_bot():
