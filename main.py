@@ -117,7 +117,17 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text(f"Image me issue aa gaya: {e}")
         return
 
-    # --- 1. MEMORY + CHAT ---
+        # --- 1. MEMORY + CHAT ---
+    # Agar user apni pasand puch raha hai, toh seedha memory se jawab do, AI se nahi
+    if "kya pasand" in lower or "what do i like" in lower or "mujhe kya" in lower:
+        mem = get_user_memory(user_id)
+        if mem.strip():
+            await update.message.reply_text(f"Tujhe ye pasand hai Krunal, maine yaad rakha hai 😎:\n{mem}")
+            return
+        else:
+            await update.message.reply_text("Abhi tak tune kuch bataya hi nahi, bata kya pasand hai tujhe?")
+            return
+
     add_memory(user_id, text)
     reply = ask_shadow(text, user_id)
     await update.message.reply_text(reply)
