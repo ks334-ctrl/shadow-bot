@@ -1,5 +1,6 @@
 from flask import Flask
 import threading
+import os
 flask_app = Flask(__name__)
 @flask_app.route('/')
 def home():
@@ -7,7 +8,6 @@ def home():
 def run_web():
     flask_app.run(host='0.0.0.0', port=int(os.environ.get("PORT", 10000)))
 threading.Thread(target=run_web, daemon=True).start()
-import os
 import json
 import random
 import requests
