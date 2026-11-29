@@ -36,10 +36,12 @@ def get_user_memory(user_id):
 def add_memory(user_id, text):
     uid = str(user_id)
     old = memory.get(uid, "")
-    # Sirf important baatein yaad rakho
-    if any(w in text.lower() for w in ["mera naam", "my name", "mujhe", "i like", "i love", "meri", "i am", "main"]):
-        memory[uid] = (old + "\n" + text)[-2000:]
-        save_memory()
+    low = text.lower()
+    # Ab spelling mistake se farak nahi padega - pasand wali har baat yaad rahegi
+    if any(w in low for w in ["pasand", "mujhe", "muje", "mujhe", "mera", "meri", "i like", "i love", "i am", "my name", "cricket", "biryani", "football"]):
+        if text not in old:
+            memory[uid] = (old + "\n" + text)[-2000:]
+            save_memory()
 
 def ask_shadow(prompt, user_id):
     user_mem = get_user_memory(user_id)
