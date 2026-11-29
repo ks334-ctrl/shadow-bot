@@ -17,22 +17,23 @@ def home():
 
 def ask_gemini(prompt):
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
-        data = {"contents": [{"parts": [{"text": f"You are Shadow, Krunal's best friend. Talk in Hinglish (Hindi + English mix), funny, short, like a real friend. User says: {prompt}"}]}]}
-        r = requests.post(url, json=data, timeout=20)
-        return r.json()['candidates'][0]['content']['parts'][0]['text']
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        headers = {"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"}
+        data = {"model": "llama-3.3-70b-versatile", "messages": [{"role": "system", "content": "You are Shadow, Krunal's best friend. Talk in Hinglish, funny, short."}, {"role": "user", "content": prompt}]}
+        r = requests.post(url, headers=headers, json=data, timeout=20)
+        j = r.json()
+        return j['choices'][0]['message']['content']
     except Exception as e:
-        return f"Brain me thoda issue hai bro 😅 {e}"
+        return f"Brain me thoda issue hai bro {e}"
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Hey Krunal! Main Shadow hu 😎 Ab mere paas Brain aa gaya hai! Kuch bhi puch!")
+    await update.message.reply_text("Hey Krunal! Main Shadow hu 😎 Ab mere pass Brain aa gaya hai! Kuch bhi puch!")
 
 async def joke(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(ask_gemini("ek funny joke suna"))
+    await update.message.reply_text(ask_gemini("Ek funny joke suna"))
 
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    text = update.message.text
-    reply = ask_gemini(text)
+    reply = ask_gemini(update.message.text)
     await update.message.reply_text(reply)
 
 def run_bot():
