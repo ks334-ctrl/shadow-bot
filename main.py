@@ -20,7 +20,7 @@ def ask_shadow(prompt):
     try:
         url = "https://api.groq.com/openai/v1/chat/completions"
         headers = {"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"}
-        data = {"model": "llama-3.1-8b-instant", "messages": [{"role": "user", "content": prompt}]}
+        data = {"model": "openai/gpt-oss-20b", "messages": [{"role": "user", "content": prompt}]}
         r = requests.post(url, headers=headers, json=data, timeout=15)
         j = r.json()
         if 'choices' in j:
