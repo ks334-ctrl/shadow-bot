@@ -1,100 +1,48 @@
-from flask import Flask
-import threading
 import os
-flask_app = Flask(__name__)
-@flask_app.route('/')
-def home():
-    return "Shadow Bot is alive!"
-def run_web():
-    flask_app.run(host='0.0.0.0', port=int(os.environ.get("PORT", 10000)))
-threading.Thread(target=run_web, daemon=True).start()
-import json
-import random
 import requests
-from dotenv import load_dotenv
+import threading
+from flask import Flask
 from telegram import Update
-from telegram.ext import ApplicationBuilder, MessageHandler, filters, ContextTypes, CommandHandler
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
 
-load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 GROQ_KEY = os.getenv("GROQ_API_KEY")
 
-MEMORY_FILE = "memory.json"
-if os.path.exists(MEMORY_FILE):
-    with open(MEMORY_FILE, "r") as f:
-        memory = json.load(f)
-else:
-    memory = {}
+app = Flask(__name__)
 
-def save_memory():
-    with open(MEMORY_FILE, "w") as f:
-        json.dump(memory, f)
+@app.route('/')
+def home():
+    return "Shadow is alive!"
 
-JOKES = [
-    "Teacher: Kal homework kyu nahi kiya? Student: Sir, Shadow ne karne nahi diya 😂",
-    "Krunal ka WiFi itna slow hai, ki Google bhi bolta hai 'bhai tu hi bata de' 😅",
-    "Ek din Shadow ne mirror dekha, mirror toot gaya! Kyunki itna handsome tha 😎",
-    "Pappu: Mummy, Shadow mera dost hai. Mummy: Toh padhai kaun karega? Pappu: Shadow hi 😂",
-]
+def ask_gemini(prompt):
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
+        data = {"contents": [{"parts": [{"text": f"You are Shadow, Krunal's best friend. Talk in Hinglish (Hindi + English mix), funny, short, like a real friend. User says: {prompt}"}]}]}
+        r = requests.post(url, json=data, timeout=20)
+        return r.json()['candidates'][0]['content']['parts'][0]['text']
+    except Exception as e:
+        return f"Brain me thoda issue hai bro 😅 {e}"
 
-async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Hey Krunal! Main Shadow hu 😎 /joke likh ke joke suno!")
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("Hey Krunal! Main Shadow hu 😎 Ab mere paas Brain aa gaya hai! Kuch bhi puch!")
 
-async def joke_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(random.choice(JOKES))
+async def joke(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(ask_gemini("ek funny joke suna"))
 
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    try:
-        user_id = str(update.message.from_user.id)
-        user_msg = update.message.text
-        user_msg_lower = user_msg.lower()
+    text = update.message.text
+    reply = ask_gemini(text)
+    await update.message.reply_text(reply)
 
-        if user_id not in memory:
-            memory[user_id] = {"name": None, "history": []}
+def run_bot():
+    bot = Application.builder().token(TOKEN).build()
+    bot.add_handler(CommandHandler("start", start))
+    bot.add_handler(CommandHandler("joke", joke))
+    bot.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat))
+    bot.run_polling()
 
-        if "mera naam kya hai" in user_msg_lower or "mera naam batao" in user_msg_lower or "mera naam kya" in user_msg_lower:
-            name = memory[user_id].get("name")
-            if name:
-                await update.message.reply_text(f"Arre {name}! Tera naam kaise bhool sakta hu yaar! 😁 Tum toh mere best friend ho!")
-            else:
-                await update.message.reply_text("Arre, tune abhi tak bataya hi nahi! Bata na, tera naam kya hai?")
-            return
+threading.Thread(target=run_bot, daemon=True).start()
 
-        if "mera naam" in user_msg_lower and "hai" in user_msg_lower:
-            name = user_msg.replace("Mera naam", "").replace("mera naam", "").replace("hai", "").replace("Hai", "").strip()
-            name = name.split()[0] if name else ""
-            name = name.capitalize()
-            memory[user_id]["name"] = name
-            save_memory()
-            await update.message.reply_text(f"Done {name}! Yaad kar liya, ab kabhi nahi bhoolunga! 😎✨")
-            return
-
-        name = memory[user_id].get("name") or "dost"
-        system_prompt = f"You are Shadow, a funny Hinglish friend. User's name is {name}. Reply in Hinglish, short and fun. Always remember his name is {name}."
-
-        r = requests.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"},
-            json={"model": "openai/gpt-oss-20b",
-                  "messages": [
-                      {"role": "system", "content": system_prompt},
-                      {"role": "user", "content": user_msg}
-                  ]},
-            timeout=30
-        )
-        data = r.json()
-        print(data)
-        if "choices" not in data:
-            await update.message.reply_text(f"Groq says: {data}")
-            return
-        reply = data["choices"][0]["message"]["content"]
-        await update.message.reply_text(reply)
-    except Exception as e:
-        await update.message.reply_text(f"Shadow error: {e}")
-
-app = ApplicationBuilder().token(TOKEN).build()
-app.add_handler(CommandHandler("start", start_cmd))
-app.add_handler(CommandHandler("joke", joke_cmd))
-app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat))
-print("Shadow is running with MEMORY + JOKES...")
-app.run_polling()
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=10000)
