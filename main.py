@@ -1,6 +1,6 @@
 from flask import Flask
 import threading
-flash_app = Flask(__name__)
+flask_app = Flask(__name__)
 @flask_app.route('/')
 def home():
     return "Shadow Bot is alive!"
