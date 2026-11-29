@@ -42,7 +42,6 @@ def run_bot():
     bot.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat))
     bot.run_polling()
 
-threading.Thread(target=run_bot, daemon=True).start()
-
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=10000)
+    threading.Thread(target=lambda: app.run(host="0.0.0.0", port=10000), daemon=True).start()
+    run_bot()
